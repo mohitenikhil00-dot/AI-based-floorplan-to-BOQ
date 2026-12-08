@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Floor Plan to BOQ Generator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #2c3a4f;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      font-size: 1.35rem;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+
+    .grid-layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .grid-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      margin-bottom: 12px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #051322;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button.success {
+      background: var(--green);
+      color: #04160e;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .project-item {
+      background: var(--panel-2);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+
+    .project-item.active {
+      border-color: var(--accent);
+      background: #162b45;
+    }
+
+    .project-item .p-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .project-item .p-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .kpi .k-lbl {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .kpi .k-val {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-top: 5px;
+    }
+
+    .plan-preview {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+      background: #060a12;
+      display: block;
+      margin-top: 8px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--panel-2);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    td input {
+      padding: 5px 7px;
+      font-size: 0.8rem;
+      min-width: 75px;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .totals-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      min-width: 260px;
+    }
+
+    .totals-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 0.88rem;
+    }
+
+    .totals-row.grand {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--green);
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      margin-bottom: 0;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    ul.notes-list {
+      padding-left: 18px;
+    }
+
+    ul.notes-list li {
+      margin-bottom: 5px;
+      font-size: 0.86rem;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>AI Floor Plan to BOQ Generator</h1>
+        <p>FastAPI + SQLite + Gemini Multimodal Vision + Editable Bill of Quantities</p>
+      </div>
+      <div id="headerActions"></div>
+    </header>
+
+    <div class="grid-layout">
+      <aside>
+        <div class="card">
+          <h2>New Floor Plan BOQ</h2>
+          <form id="boqForm" onsubmit="submitFloorPlan(event)">
+            <div class="field">
+              <label>Project Name</label>
+              <input type="text" id="projectName" value="Residential Ground Floor BOQ" required />
+            </div>
+
+            <div class="field">
+              <label>Floor Plan File (PNG, JPG, WebP, PDF)</label>
+              <input type="file" id="planFile" accept=".png,.jpg,.jpeg,.webp,.pdf" required />
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label>Plot / Floor Area (sq.ft)</label>
+                <input type="number" id="plotArea" value="1200" step="1" min="10" required />
+              </div>
+              <div class="field">
+                <label>Wall Height (ft)</label>
+                <input type="number" id="wallHeight" value="10" step="0.5" min="5" required />
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label>Currency</label>
+                <select id="currencySymbol">
+                  <option value="₹" selected>₹ (INR)</option>
+                  <option value="$">$ (USD)</option>
+                  <option value="€">€ (EUR)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Contingency (%)</label>
+                <input type="number" id="contingencyPct" value="10" step="0.5" min="0" max="50" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Scope / Material Notes (Optional)</label>
+              <textarea id="notes" rows="2" placeholder="e.g., 2BHK + parking, vitrified tiles, concealed copper wiring"></textarea>
+            </div>
+
+            <button type="submit" id="generateBtn" style="width:100%;">Generate BOQ with Gemini AI</button>
+            <p id="statusMsg" class="muted" style="margin-top:8px;"></p>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Saved Projects (SQLite)</h2>
+          <div id="projectsList" class="muted">Loading projects...</div>
+        </div>
+      </aside>
+
+      <main>
+        <div id="kpiGrid" class="kpis"></div>
+
+        <div class="card" id="planCard" style="display:none;">
+          <h2>Floor Plan & Layout Extraction</h2>
+          <p id="layoutSummary" class="muted" style="margin-bottom:10px;"></p>
+          <img id="planImage" class="plan-preview" alt="Uploaded Floor Plan" />
+          <div style="margin-top:14px;">
+            <h3 style="font-size:0.92rem; margin-bottom:8px;">Identified Spaces / Rooms</h3>
+            <div id="roomsTable" class="table-wrap"></div>
+          </div>
+        </div>
+
+        <div class="card" id="boqCard" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <h2>Bill of Quantities (BOQ — Editable)</h2>
+            <div style="display:flex; gap:8px;">
+              <button class="secondary" onclick="addEmptyBoqRow()">+ Add Line Item</button>
+              <a id="csvDownloadLink" href="#" style="text-decoration:none;">
+                <button type="button" class="success">Download CSV</button>
+              </a>
+            </div>
+          </div>
+
+          <div id="boqTableWrap" class="table-wrap"></div>
+
+          <div class="actions-row">
+            <button type="button" onclick="saveRecalculatedBoq()">Recalculate & Save to SQLite</button>
+            <div class="totals-box" id="totalsBox"></div>
+          </div>
+        </div>
+
+        <div class="card" id="chartCard" style="display:none;">
+          <h2>Cost Distribution by Trade</h2>
+          <canvas id="tradeChart" height="105"></canvas>
+        </div>
+
+        <div class="card" id="notesCard" style="display:none;">
+          <h2>Engineering & Estimation Notes</h2>
+          <ul id="notesList" class="notes-list"></ul>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    let activeProject = null;
+    let tradeChartInstance = null;
+
+    async function loadProjects(selectId = null) {
+      const res = await fetch("/api/projects");
+      const data = await res.json();
+      const listEl = document.getElementById("projectsList");
+
+      if (!data.projects || data.projects.length === 0) {
+        listEl.innerHTML = `<p class="muted">No BOQ projects saved yet. Upload a floor plan to begin.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = data.projects
+        .map(
+          (p) => `
+          <div class="project-item ${activeProject && activeProject.id === p.id ? "active" : ""}" onclick="selectProject(${p.id})">
+            <div class="p-title">${esc(p.project_name)}</div>
+            <div class="p-meta">${esc(p.source_filename)} · ${p.currency_symbol}${Number(p.grand_total).toLocaleString()}</div>
+          </div>
+        `
+        )
+        .join("");
+
+      const target = selectId || (activeProject ? activeProject.id : data.projects[0].id);
+      await selectProject(target, false);
+    }
+
+    async function selectProject(id, refreshSidebar = true) {
+      const res = await fetch(`/api/projects/${id}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      activeProject = data.project;
+      if (refreshSidebar) {
+        await loadProjects(id);
+        return;
+      }
+      renderProject(activeProject);
+    }
+
+    async function submitFloorPlan(e) {
+      e.preventDefault();
+      const fileInput = document.getElementById("planFile");
+      const btn = document.getElementById("generateBtn");
+      const status = document.getElementById("statusMsg");
+
+      if (!fileInput.files.length) {
+        status.textContent = "Please choose a floor plan file.";
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+      fd.append("project_name", document.getElementById("projectName").value);
+      fd.append("plot_area_sqft", document.getElementById("plotArea").value);
+      fd.append("wall_height_ft", document.getElementById("wallHeight").value);
+      fd.append("currency_symbol", document.getElementById("currencySymbol").value);
+      fd.append("contingency_pct", document.getElementById("contingencyPct").value);
+      fd.append("notes", document.getElementById("notes").value);
+
+      btn.disabled = true;
+      status.textContent = "Analyzing floor plan & generating BOQ with Gemini...";
+
+      try {
+        const res = await fetch("/api/generate-boq", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Generation failed");
+
+        activeProject = data.project;
+        status.textContent = "BOQ generated and saved to SQLite.";
+        fileInput.value = "";
+        await loadProjects(activeProject.id);
+      } catch (err) {
+        status.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderProject(p) {
+      const curr = p.currency_symbol || "₹";
+      const ext = p.extracted || {};
+      const rooms = ext.rooms || [];
+      const notes = ext.engineering_notes || [];
+
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi"><div class="k-lbl">Estimated Built-up</div><div class="k-val">${Number(ext.estimated_builtup_sqft || p.plot_area_sqft).toLocaleString()} sq.ft</div></div>
+        <div class="kpi"><div class="k-lbl">Detected Rooms</div><div class="k-val">${rooms.length}</div></div>
+        <div class="kpi"><div class="k-lbl">Openings</div><div class="k-val">${ext.total_doors_nos || 0}D / ${ext.total_windows_nos || 0}W</div></div>
+        <div class="kpi"><div class="k-lbl">Grand Total BOQ</div><div class="k-val" style="color:var(--green);">${curr}${Number(p.grand_total).toLocaleString()}</div></div>
+      `;
+
+      document.getElementById("planCard").style.display = "block";
+      document.getElementById("layoutSummary").textContent = ext.building_summary || "";
+      document.getElementById("planImage").src = p.floorplan_data_uri;
+
+      document.getElementById("roomsTable").innerHTML = rooms.length
+        ? `<table>
+            <thead><tr><th>Room / Space</th><th>Length (ft)</th><th>Width (ft)</th><th>Area (sq.ft)</th><th>Flooring</th></tr></thead>
+            <tbody>${rooms
+              .map(
+                (r) => `<tr>
+                  <td>${esc(r.room_name)}</td>
+                  <td>${r.approx_length_ft}</td>
+                  <td>${r.approx_width_ft}</td>
+                  <td>${r.approx_area_sqft}</td>
+                  <td>${esc(r.flooring_type)}</td>
+                </tr>`
+              )
+              .join("")}</tbody>
+          </table>`
+        : `<p class="muted" style="padding:10px;">No room breakdown extracted.</p>`;
+
+      document.getElementById("boqCard").style.display = "block";
+      document.getElementById("csvDownloadLink").href = `/api/projects/${p.id}/export-csv`;
+      renderBoqTable(p.boq_items || [], curr);
+      renderTotalsBox(p, curr);
+
+      document.getElementById("chartCard").style.display = "block";
+      renderTradeChart(p.boq_items || [], curr);
+
+      document.getElementById("notesCard").style.display = "block";
+      document.getElementById("notesList").innerHTML = notes.length
+        ? notes.map((n) => `<li>${esc(n)}</li>`).join("")
+        : `<li>No extra engineering notes.</li>`;
+    }
+
+    function renderBoqTable(items, curr) {
+      const rowsHtml = items
+        .map(
+          (item, i) => `
+          <tr data-idx="${i}">
+            <td><input type="text" class="b-code" value="${esc(item.item_code)}" /></td>
+            <td><input type="text" class="b-trade" value="${esc(item.trade)}" /></td>
+            <td><input type="text" class="b-desc" style="min-width:210px;" value="${esc(item.description)}" /></td>
+            <td><input type="text" class="b-unit" style="width:70px;" value="${esc(item.unit)}" /></td>
+            <td><input type="number" step="0.01" class="b-qty" value="${item.quantity}" oninput="recalcClientPreview()" /></td>
+            <td><input type="number" step="0.01" class="b-rate" value="${item.unit_rate}" oninput="recalcClientPreview()" /></td>
+            <td class="b-amt" style="font-weight:600; white-space:nowrap;">${curr}${Number(item.amount || 0).toLocaleString()}</td>
+            <td><input type="text" class="b-assump" style="min-width:150px;" value="${esc(item.assumptions || "")}" /></td>
+          </tr>
+        `
+        )
+        .join("");
+
+      document.getElementById("boqTableWrap").innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Trade</th>
+              <th>Description</th>
+              <th>Unit</th>
+              <th>Qty</th>
+              <th>Rate (${curr})</th>
+              <th>Amount (${curr})</th>
+              <th>Assumptions</th>
+            </tr>
+          </thead>
+          <tbody id="boqTbody">${rowsHtml}</tbody>
+        </table>
+      `;
+    }
+
+    function collectTableItems() {
+      const trs = document.querySelectorAll("#boqTbody tr");
+      const list = [];
+      trs.forEach((tr) => {
+        const qty = parseFloat(tr.querySelector(".b-qty").value) || 0;
+        const rate = parseFloat(tr.querySelector(".b-rate").value) || 0;
+        list.push({
+          item_code: tr.querySelector(".b-code").value.trim(),
+          trade: tr.querySelector(".b-trade").value.trim(),
+          description: tr.querySelector(".b-desc").value.trim(),
+          unit: tr.querySelector(".b-unit").value.trim(),
+          quantity: qty,
+          unit_rate: rate,
+          amount: Number((qty * rate).toFixed(2)),
+          assumptions: tr.querySelector(".b-assump").value.trim(),
+        });
+      });
+      return list;
+    }
+
+    function recalcClientPreview() {
+      if (!activeProject) return;
+      const curr = activeProject.currency_symbol || "₹";
+      const pct = parseFloat(document.getElementById("contingencyPct").value) || 0;
+      const trs = document.querySelectorAll("#boqTbody tr");
+      let subtotal = 0;
+
+      trs.forEach((tr) => {
+        const qty = parseFloat(tr.querySelector(".b-qty").value) || 0;
+        const rate = parseFloat(tr.querySelector(".b-rate").value) || 0;
+        const amt = Number((qty * rate).toFixed(2));
+        subtotal = Number((subtotal + amt).toFixed(2));
+        tr.querySelector(".b-amt").textContent = `${curr}${amt.toLocaleString()}`;
+      });
+
+      const contAmt = Number((subtotal * (pct / 100)).toFixed(2));
+      const grand = Number((subtotal + contAmt).toFixed(2));
+
+      renderTotalsBox(
+        { subtotal, contingency_pct: pct, contingency_amount: contAmt, grand_total: grand },
+        curr
+      );
+    }
+
+    function addEmptyBoqRow() {
+      if (!activeProject) return;
+      const current = collectTableItems();
+      current.push({
+        item_code: `BOQ-${String(current.length + 1).padStart(2, "0")}`,
+        trade: "General",
+        description: "New BOQ line item",
+        unit: "sq.ft",
+        quantity: 1,
+        unit_rate: 0,
+        amount: 0,
+        assumptions: "",
+      });
+      renderBoqTable(current, activeProject.currency_symbol || "₹");
+      recalcClientPreview();
+    }
+
+    async function saveRecalculatedBoq() {
+      if (!activeProject) return;
+      const items = collectTableItems();
+      const pct = parseFloat(document.getElementById("contingencyPct").value) || 0;
+
+      const res = await fetch("/api/recalculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_id: activeProject.id,
+          contingency_pct: pct,
+          boq_items: items,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        activeProject = data.project;
+        await loadProjects(activeProject.id);
+      }
+    }
+
+    function renderTotalsBox(obj, curr) {
+      document.getElementById("totalsBox").innerHTML = `
+        <div class="totals-row"><span>Subtotal</span><span>${curr}${Number(obj.subtotal).toLocaleString()}</span></div>
+        <div class="totals-row"><span>Contingency (${obj.contingency_pct}%)</span><span>${curr}${Number(obj.contingency_amount).toLocaleString()}</span></div>
+        <div class="totals-row grand"><span>Grand Total</span><span>${curr}${Number(obj.grand_total).toLocaleString()}</span></div>
+      `;
+    }
+
+    function renderTradeChart(items, curr) {
+      const totalsByTrade = {};
+      items.forEach((it) => {
+        const trade = it.trade || "Other";
+        const amt = Number(it.amount) || (Number(it.quantity) || 0) * (Number(it.unit_rate) || 0);
+        totalsByTrade[trade] = (totalsByTrade[trade] || 0) + amt;
+      });
+
+      const labels = Object.keys(totalsByTrade);
+      const values = Object.values(totalsByTrade).map((v) => Number(v.toFixed(2)));
+
+      const ctx = document.getElementById("tradeChart").getContext("2d");
+      if (tradeChartInstance) tradeChartInstance.destroy();
+
+      tradeChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: `Estimated Cost (${curr})`,
+              data: values,
+              backgroundColor: "rgba(56, 189, 248, 0.7)",
+              borderColor: "#38bdf8",
+              borderWidth: 1,
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { color: "#e2e8f0" } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "#2c3a4f" } },
+          },
+        },
+      });
+    }
+
+    function esc(s) {
+      return String(s ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    loadProjects();
+  </script>
+</body>
+</html>
